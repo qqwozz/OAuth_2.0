@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="OAuth 2.0 + Auth0 SSO — пример входа через Google в веб-приложении на Go и Gin.">
+  <meta name="theme-color" content="#faf9fd">
+  <title>OAuth 2.0 + Auth0 SSO</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%237c3aed'/%3E%3Cpath d='M16 7l7 3.5v5c0 5-3 8-7 10-4-2-7-5-7-10v-5z' fill='white'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #191624;
+      --muted: #605b70;
+      --line: #e9e5ef;
+      --violet: #6634c5;
+      --gradient: linear-gradient(135deg, #8547e7, #406de3);
+      --mono: "JetBrains Mono", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: #faf9fd;
+      color: var(--ink);
+      font: 16px/1.6 Inter, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; }
+    :focus-visible { outline: 2px solid #6d38cf; outline-offset: 4px; }
+    h1, h2, h3, p { margin: 0; }
+    h1, h2, h3 { line-height: 1.12; }
+    code { font-family: var(--mono); }
+    section[id] { scroll-margin-top: 24px; }
+    .wrap { width: min(1120px, calc(100% - 48px)); margin-inline: auto; }
+    .topbar { background: #fff; border-bottom: 1px solid var(--line); }
+    .topbar .wrap, .footer .wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      min-height: 72px;
+    }
+    .brand, .nav, .nav-link, .actions, .button {
+      display: flex;
+      align-items: center;
+    }
+    .brand { gap: 10px; font-weight: 750; text-decoration: none; white-space: nowrap; }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--gradient);
+      box-shadow: 0 3px 8px #6144ce35;
+    }
+    .nav { gap: 26px; font-size: .88rem; font-weight: 600; }
+    .nav-link { gap: 6px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+    .nav-link:hover, .footer a:hover { color: var(--violet); }
+    .nav-link.repo { color: var(--ink); }
+    .hero {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: clamp(32px, 6vw, 82px);
+      padding-block: 70px 58px;
+    }
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--violet);
+      font: 600 .75rem/1.4 var(--mono);
+      letter-spacing: .10em;
+      text-transform: uppercase;
+    }
+    .eyebrow::before { content: ""; width: 20px; height: 1px; background: #9366e5; }
+    h1 {
+      font-size: clamp(3.3rem, 6.35vw, 6rem);
+      letter-spacing: -.075em;
+      margin-block: 20px;
+      line-height: .99;
+    }
+    h1 span {
+      display: block;
+      color: var(--violet);
+      background: linear-gradient(92deg, #773ed6, #426bd6);
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .intro { max-width: 430px; color: var(--muted); font-size: 1.075rem; line-height: 1.75; }
+    .actions { flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+    .button {
+      justify-content: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 10px 17px;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      font-weight: 650;
+      font-size: .88rem;
+      text-decoration: none;
+      transition: background-color .18s, box-shadow .18s, transform .18s;
+    }
+    .button:hover { transform: translateY(-2px); }
+    .primary { color: white; background: #211a31; box-shadow: 0 5px 13px #24163a24; }
+    .primary:hover { background: #382853; }
+    .secondary { background: white; border-color: var(--line); }
+    .secondary:hover { background: #f3edfe; }
+    .stage {
+      position: relative;
+      isolation: isolate;
+      display: grid;
+      place-items: center;
+      min-height: 396px;
+      overflow: hidden;
+      margin: 0;
+      padding: 42px 20px 58px;
+      background:
+        radial-gradient(circle at center, #ffffff00 0, #f8f6ff90 72%),
+        radial-gradient(#8e75bc5c 1px, transparent 1px) 2px 2px / 18px 18px,
+        linear-gradient(130deg, #f0e8ff, #edf2ff);
+      border: 1px solid #e8defa;
+      border-radius: 26px;
+    }
+    .stage::before, .stage::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      width: 360px;
+      aspect-ratio: 1;
+      border: 1px solid #b9a2ed66;
+      border-radius: 50%;
+    }
+    .stage::after { width: 440px; border-color: #b9a2ed42; }
+    .stage figcaption {
+      position: absolute;
+      inset: auto 16px 15px;
+      color: #5f4c80;
+      font: 500 .67rem/1.5 var(--mono);
+      letter-spacing: .09em;
+      text-align: center;
+      text-transform: uppercase;
+    }
+    .login-card {
+      width: min(100%, 286px);
+      padding: 25px 24px 19px;
+      text-align: center;
+      background: white;
+      border: 1px solid #ece7f4;
+      border-radius: 21px;
+      box-shadow: 0 24px 55px #4c337e25, 0 4px 10px #422b7a10;
+    }
+    .shield { display: block; margin: 0 auto 13px; }
+    .login-title { font-size: 1.16rem; font-weight: 730; letter-spacing: -.035em; }
+    .login-subtitle { margin-top: 3px; color: #6a6475; font-size: .75rem; }
+    .google-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      margin-top: 21px;
+      padding: 10px 8px;
+      border: 1px solid #e7e3ed;
+      border-radius: 10px;
+      font: 600 .76rem/1.35 Inter, system-ui, sans-serif;
+    }
+    .login-note {
+      margin-top: 17px;
+      padding-top: 13px;
+      border-top: 1px solid #f0edf4;
+      color: #686074;
+      font: 500 .61rem/1.4 var(--mono);
+      letter-spacing: .08em;
+    }
+    .stack {
+      display: flex;
+      align-items: center;
+      gap: 12px 26px;
+      flex-wrap: wrap;
+      min-height: 76px;
+      padding: 14px 24px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+    }
+    .stack h2 {
+      padding-right: 22px;
+      border-right: 1px solid var(--line);
+      color: var(--muted);
+      font: 600 .72rem/1.6 var(--mono);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .stack ul {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 20px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .stack li { display: flex; align-items: center; gap: 8px; font-size: .88rem; font-weight: 680; }
+    .stack li::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--dot, #8752d7);
+    }
+    .details {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      margin-block: 76px 70px;
+    }
+    .section-title { margin-bottom: 19px; font-size: clamp(1.7rem, 3.5vw, 2.5rem); letter-spacing: -.05em; }
+    .steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .steps li {
+      display: grid;
+      grid-template-columns: 36px 1fr;
+      align-items: start;
+      gap: 14px;
+      padding: 13px 15px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: white;
+    }
+    .step-number {
+      display: grid;
+      place-items: center;
+      aspect-ratio: 1;
+      border-radius: 9px;
+      background: #f1eafa;
+      color: var(--violet);
+      font: 600 .76rem var(--mono);
+    }
+    .steps h3 { margin-bottom: 4px; font-size: .91rem; }
+    .steps p, .setup-note { color: var(--muted); font-size: .86rem; line-height: 1.56; }
+    .terminal {
+      overflow: hidden;
+      color: #f7f3ff;
+      background: #20192f;
+      border: 1px solid #332744;
+      border-radius: 15px;
+      box-shadow: 0 10px 22px #24163a1e;
+    }
+    .terminal-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 45px;
+      padding: 6px 15px;
+      background: #2a213b;
+      border-bottom: 1px solid #493c5b;
+      color: #e1d6ee;
+      font: .75rem var(--mono);
+    }
+    .terminal-bar button {
+      padding: 4px 8px;
+      color: inherit;
+      background: transparent;
+      border: 1px solid #766486;
+      border-radius: 6px;
+      font: .72rem/1.2 system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .terminal-bar button:hover { background: #4a3b5d; }
+    .terminal-bar button:focus-visible { outline-color: #d7bcff; }
+    .terminal pre {
+      margin: 0;
+      padding: 14px 15px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: .77rem/1.85 var(--mono);
+    }
+    .comment { color: #c1afd6; }
+    .setup-note { margin: 13px 0 0; }
+    .setup-note a { color: var(--violet); text-underline-offset: 3px; }
+    .footer { background: white; border-top: 1px solid var(--line); color: var(--muted); font-size: .84rem; }
+    .footer a { text-underline-offset: 3px; }
+    .skip {
+      position: fixed;
+      top: 8px;
+      left: 8px;
+      z-index: 1;
+      padding: 8px 12px;
+      background: white;
+      transform: translateY(-140%);
+    }
+    .skip:focus { transform: none; }
+
+    @media (max-width: 760px) {
+      .hero, .details { grid-template-columns: 1fr; }
+      .hero { padding-block: 47px 30px; }
+      .stage { min-height: 350px; }
+      .details { margin-block: 48px; }
+      .nav { gap: 16px; }
+    }
+    @media (max-width: 455px) {
+      .wrap { width: calc(100% - 32px); }
+      .topbar .wrap { min-height: 62px; }
+      .nav a:not(.repo) { display: none; }
+      h1 { font-size: clamp(2.85rem, 11vw, 3.3rem); }
+      .actions { gap: 8px; }
+      .button { padding-inline: 12px; }
+      .stage { min-height: 320px; padding-block: 28px 46px; }
+      .stack { gap: 8px; padding: 14px; }
+      .stack h2 { width: 100%; padding: 0; border: 0; }
+      .stack ul { column-gap: 13px; }
+      .footer .wrap { gap: 8px 14px; flex-wrap: wrap; padding-block: 13px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .button { transition: none; }
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip" href="#main">К содержанию</a>
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 16 16" fill="white">
+            <path d="M8 2 3 4.5v3C3 11 5 14 8 15c3-1 5-4 5-7.5v-3L8 2Z"/>
+          </svg>
+        </span>
+        OAuth 2.0
+      </a>
+      <nav class="nav" aria-label="Навигация по странице">
+        <a class="nav-link" href="#flow">Как работает</a>
+        <a class="nav-link" href="#start">Запуск</a>
+        <a class="nav-link repo" href="https://github.com/qqwozz/OAuth_2.0">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap" id="main">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">Single Sign-On на Go</p>
+        <h1 id="title">OAuth 2.0 <span>+ Auth0 SSO</span></h1>
+        <p class="intro">Веб-приложение на Go с входом через Google. Auth0 подтверждает личность пользователя, а приложение создаёт сессию и открывает страницу профиля.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/qqwozz/OAuth_2.0/blob/main/docs/demo.gif">Смотреть демо <span aria-hidden="true">↗</span></a>
+          <a class="button secondary" href="#start">Запустить локально <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
+
+      <figure class="stage">
+        <div class="login-card" lang="en">
+          <svg class="shield" aria-hidden="true" width="68" height="68" viewBox="0 0 80 80" fill="none">
+            <defs>
+              <linearGradient id="shield-gradient" x1="14" y1="8" x2="66" y2="78" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#7c3aed"/>
+                <stop offset="1" stop-color="#3b82f6"/>
+              </linearGradient>
+            </defs>
+            <circle cx="40" cy="40" r="37" stroke="#ded0fc"/>
+            <path d="M40 8 14 22v16c0 18 11 34 26 40 15-6 26-22 26-40V22L40 8Z" fill="#f3edff" stroke="url(#shield-gradient)" stroke-width="1.5"/>
+            <path d="M40 14 18 26v12c0 15 9 29 22 34 13-5 22-19 22-34V26L40 14Z" fill="white"/>
+            <path d="M35 40v-5a5 5 0 0 1 10 0v5" stroke="#7c3aed" stroke-width="2.5" stroke-linecap="round"/>
+            <rect x="32" y="40" width="16" height="14" rx="3" fill="#7c3aed"/>
+            <circle cx="40" cy="46" r="2" fill="white"/>
+            <rect x="39" y="46" width="2" height="4" rx="1" fill="white"/>
+          </svg>
+          <p class="login-title">Welcome back</p>
+          <p class="login-subtitle">Sign in to continue to your account</p>
+          <p class="google-label">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285f4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/>
+              <path fill="#34a853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.3-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/>
+              <path fill="#fbbc05" d="M5.84 14.09a6.62 6.62 0 0 1 0-4.18V7.07H2.18a11 11 0 0 0 0 9.86z"/>
+              <path fill="#ea4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15A10.55 10.55 0 0 0 12 1a11 11 0 0 0-9.82 6.07l3.66 2.84C6.7 7.31 9.14 5.38 12 5.38z"/>
+            </svg>
+            Continue with Google
+          </p>
+          <p class="login-note">SECURED BY OAUTH 2.0</p>
+        </div>
+        <figcaption>Предпросмотр экрана входа</figcaption>
+      </figure>
+    </section>
+
+    <section class="stack" aria-labelledby="stack-title">
+      <h2 id="stack-title">Стек проекта</h2>
+      <ul role="list">
+        <li style="--dot: #00a0bf">Go</li>
+        <li style="--dot: #3284c7">Gin</li>
+        <li style="--dot: #d95229">Auth0</li>
+        <li>OAuth 2.0</li>
+        <li style="--dot: #4a6cd0">OpenID Connect</li>
+        <li style="--dot: #129aa9">Tailwind CSS</li>
+      </ul>
+    </section>
+
+    <div class="details">
+      <section id="flow" aria-labelledby="flow-title">
+        <h2 class="section-title" id="flow-title">Как работает вход</h2>
+        <ol class="steps" role="list">
+          <li>
+            <span class="step-number" aria-hidden="true">01</span>
+            <div><h3>Вход через Google</h3><p>Маршрут <code>/login</code> направляет пользователя в Auth0, где можно войти через Google.</p></div>
+          </li>
+          <li>
+            <span class="step-number" aria-hidden="true">02</span>
+            <div><h3>Проверка токена</h3><p>На <code>/callback</code> сервер сравнивает параметр <code>state</code>, обменивает код и проверяет ID-токен.</p></div>
+          </li>
+          <li>
+            <span class="step-number" aria-hidden="true">03</span>
+            <div><h3>Профиль пользователя</h3><p>После входа <code>/profile</code> показывает имя, аватар и email. Сессию можно завершить из профиля.</p></div>
+          </li>
+        </ol>
+      </section>
+
+      <section id="start" aria-labelledby="start-title">
+        <h2 class="section-title" id="start-title">Быстрый старт</h2>
+        <div class="terminal">
+          <div class="terminal-bar">
+            <span>Терминал</span>
+            <button type="button" id="copy" hidden>Копировать</button>
+          </div>
+          <pre><code id="commands">git clone https://github.com/qqwozz/OAuth_2.0.git
+cd OAuth_2.0
+cp .env.example .env
+<span class="comment"># Заполните .env перед запуском</span>
+go run .</code></pre>
+        </div>
+        <p class="setup-note">Создайте приложение в Auth0, включите вход через Google и заполните <code>.env</code>. После запуска откройте <a href="http://localhost:8080/">localhost:8080</a>. <a href="https://github.com/qqwozz/OAuth_2.0#2-настройте-auth0">Настройки Auth0 в README ↗</a></p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <p>OAuth 2.0 + Auth0 SSO · <a href="https://github.com/qqwozz">Dima Kiselev</a></p>
+      <a href="https://github.com/qqwozz/OAuth_2.0/blob/main/LICENSE">Лицензия MIT</a>
+    </div>
+  </footer>
+
+  <script>
+    const copyButton = document.querySelector("#copy");
+    const commands = document.querySelector("#commands");
+    if (navigator.clipboard?.writeText) {
+      copyButton.hidden = false;
+      let resetLabel;
+      copyButton.addEventListener("click", async () => {
+        window.clearTimeout(resetLabel);
+        try {
+          await navigator.clipboard.writeText(commands.textContent);
+          copyButton.textContent = "Скопировано";
+        } catch {
+          copyButton.textContent = "Выделите команды";
+        }
+        resetLabel = window.setTimeout(() => {
+          copyButton.textContent = "Копировать";
+        }, 2000);
+      });
+    }
+  </script>
+</body>
+</html>
